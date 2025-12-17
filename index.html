@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>交易指揮官 V6.1 (修正版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-main: #f1f5f9;
+            --text-sub: #94a3b8;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --win: #10b981;
+            --loss: #ef4444;
+            --border: #334155;
+            --modal-bg: rgba(0, 0, 0, 0.9);
+            --holding: #f59e0b;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            padding-bottom: 100px;
+        }
+
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+
+        /* Header */
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        h1 { font-size: 1.4rem; font-weight: 700; margin: 0; }
+        .header-actions { display: flex; gap: 10px; }
+        .icon-btn {
+            background: rgba(255,255,255,0.1); border: 1px solid var(--border);
+            color: var(--text-main); padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+        }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; background: #1e293b; padding: 5px; border-radius: 10px; }
+        .tab { flex: 1; text-align: center; padding: 10px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.95rem; color: var(--text-sub); transition: all 0.2s; }
+        .tab.active { background: var(--accent); color: white; }
+
+        /* Chart */
+        .chart-container { background: var(--card-bg); padding: 15px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 20px; height: 220px; position: relative; }
+
+        /* Dashboard */
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        .stat-card { background: var(--card-bg); padding: 16px; border-radius: 12px; text-align: center; border: 1px solid var(--border); }
+        .stat-label { font-size: 0.8rem; color: var(--text-sub); margin-bottom: 4px; }
+        .stat-value { font-size: 1.3rem; font-weight: 700; }
+        .stat-value.green { color: var(--win); }
+        .stat-value.red { color: var(--loss); }
+
+        /* Trade Cards */
+        .trade-list { display: flex; flex-direction: column; gap: 12px; }
+        .trade-card { background: var(--card-bg); border-radius: 12px; padding: 16px; border-left: 5px solid var(--text-sub); position: relative; }
+        .trade-card.win { border-left-color: var(--win); }
+        .trade-card.loss { border-left-color: var(--loss); }
+        .trade-card.holding { border-left-color: var(--holding); }
+
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+        .symbol { font-weight: 700; font-size: 1.1rem; }
+        .name-sub { font-size: 0.8rem; color: var(--text-sub); font-weight: normal; }
+        .market-tag { font-size: 0.7rem; background: #334155; padding: 2px 6px; border-radius: 4px; color: #cbd5e1; margin-left: 8px; vertical-align: middle; }
+        
+        .pnl { font-weight: 700; font-size: 1.1rem; text-align: right; }
+        .pnl.win { color: var(--win); }
+        .pnl.loss { color: var(--loss); }
+        .pnl.holding { color: var(--holding); font-size: 0.9rem; }
+
+        .card-time { font-size: 0.8rem; color: var(--text-sub); margin-bottom: 8px; display: flex; flex-direction: column; gap: 2px;}
+        .card-reason { font-size: 0.9rem; background: #0f172a; padding: 10px; border-radius: 6px; line-height: 1.5; color: #cbd5e1; }
+        .card-strategy-tag { display: inline-block; background: var(--accent); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; margin-bottom: 6px; margin-right: 5px;}
+        
+        .card-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+        .action-btn { background: transparent; border: 1px solid var(--border); color: var(--text-sub); padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; }
+        .close-pos-btn { background: var(--holding); color: white; border: none; font-weight: bold; }
+        
+        .delete-btn { position: absolute; top: 10px; right: 10px; background: transparent; color: var(--text-sub); border: none; font-size: 1.5rem; opacity: 0.5; cursor: pointer; }
+
+        /* Modals & Forms */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--modal-bg); z-index: 1000; justify-content: center; align-items: center; padding: 20px; overflow-y: auto; }
+        .modal.active { display: flex; }
+        .modal-content { background: var(--card-bg); width: 100%; max-width: 500px; padding: 24px; border-radius: 16px; border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; }
+        
+        .section-title { margin-top: 0; margin-bottom: 20px; font-size: 1.2rem; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .form-group { margin-bottom: 16px; }
+        label { display: block; font-size: 0.9rem; color: var(--text-sub); margin-bottom: 6px; }
+        input, select, textarea { width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text-main); padding: 12px; border-radius: 8px; font-size: 1rem; outline: none; }
+        
+        .row { display: flex; gap: 12px; }
+        .col { flex: 1; }
+        .btn { width: 100%; padding: 14px; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; border: none; margin-top: 10px; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text-sub); margin-top: 0; }
+        .btn-success { background: var(--win); color: white; }
+        .btn-danger { background: var(--loss); color: white; padding: 6px 12px; font-size: 0.8rem; width: auto; margin: 0;}
+
+        .radio-group { display: flex; gap: 10px; background: #0f172a; padding: 4px; border-radius: 8px; border: 1px solid var(--border); }
+        .radio-option { flex: 1; text-align: center; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; user-select: none; }
+        .radio-option.selected { background: var(--accent); color: white; font-weight: 600; }
+        .radio-option.short.selected { background: var(--loss); }
+
+        .analysis-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        .analysis-table th, .analysis-table td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+        
+        /* Strategy List inside Settings */
+        .strategy-item { background: #0f172a; padding: 12px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); }
+        .strategy-info h4 { margin: 0 0 4px 0; font-size: 1rem; color: var(--text-main); }
+        .strategy-info p { margin: 0; font-size: 0.8rem; color: var(--text-sub); }
+
+        .fab { position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 32px; box-shadow: 0 4px 15px rgba(59, 130, 246, 0.5); cursor: pointer; border: none; z-index: 100; }
+        .empty-state { text-align: center; color: var(--text-sub); margin-top: 40px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1>倉位指揮官 V6.1</h1>
+            <p style="color: var(--text-sub); font-size: 0.8rem; margin: 5px 0 0 0;">持倉監控・歷史回測</p>
+        </div>
+        <div class="header-actions">
+            <button class="icon-btn" onclick="openAnalysis()">📊 分析</button>
+            <button class="icon-btn" onclick="openSettings()">⚙️ 設定</button>
+        </div>
+    </header>
+
+    <div class="tabs">
+        <div class="tab active" id="tabHolding" onclick="switchTab('HOLDING')">📦 持倉中 (Holdings)</div>
+        <div class="tab" id="tabHistory" onclick="switchTab('HISTORY')">📜 歷史覆盤 (History)</div>
+    </div>
+
+    <div class="chart-container" id="chartSection" style="display:none;">
+        <canvas id="pnlChart"></canvas>
+    </div>
+
+    <div class="dashboard">
+        <div class="stat-card">
+            <div class="stat-label" id="stat1Label">預估持倉市值</div>
+            <div class="stat-value" id="stat1Value">$0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label" id="stat2Label">持倉數量</div>
+            <div class="stat-value" id="stat2Value">0</div>
+        </div>
+    </div>
+
+    <div id="holdingList" class="trade-list"></div>
+    <div id="historyList" class="trade-list" style="display:none;"></div>
+
+</div>
+
+<div class="modal" id="tradeModal" onclick="if(event.target === this) closeTradeModal()">
+    <div class="modal-content">
+        <h3 class="section-title">新增交易/倉位</h3>
+        
+        <div class="form-group">
+            <label>市場與方向</label>
+            <div class="row">
+                <select id="market" class="col" onchange="clearSymbolInfo()">
+                    <option value="TW">台股 (TW)</option>
+                    <option value="US">美股 (US)</option>
+                    <option value="CRYPTO">加密幣 (Crypto)</option>
+                </select>
+                <div class="radio-group col">
+                    <div class="radio-option selected" onclick="setDirection('Long')" id="btnLong">做多</div>
+                    <div class="radio-option" onclick="setDirection('Short')" id="btnShort">做空</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="row">
+                <div class="col" style="flex:1;">
+                    <label>代碼</label>
+                    <input type="text" id="symbol" placeholder="如: 2330" style="text-transform: uppercase;" oninput="detectSymbolName()">
+                </div>
+                <div class="col" style="flex:1.5;">
+                    <label>名稱</label>
+                    <input type="text" id="assetName" placeholder="自動帶入" >
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>數量與單位</label>
+            <div class="row" style="gap:8px;">
+                <input type="number" id="quantity" step="any" placeholder="數量" style="flex:2;">
+                <select id="unit" style="flex:1;">
+                    <option value="股">股</option>
+                    <option value="張">張</option>
+                    <option value="顆">顆</option>
+                    <option value="USDT">USDT</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="row">
+                <div class="col">
+                    <label>進場時間</label>
+                    <input type="datetime-local" id="entryTime">
+                </div>
+                <div class="col">
+                    <label>進場均價</label>
+                    <input type="number" id="entryPrice" step="any">
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group" style="background: #0f172a; padding: 10px; border-radius: 8px; border: 1px dashed var(--border);">
+            <label style="color:var(--accent); cursor:pointer;" onclick="toggleExitFields()">▼ 已平倉？(點擊填寫出場資訊)</label>
+            <div id="exitFields" style="display:none; margin-top:10px;">
+                <div class="row">
+                    <div class="col"><label>出場時間</label><input type="datetime-local" id="exitTime"></div>
+                    <div class="col"><label>出場均價</label><input type="number" id="exitPrice" step="any"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>使用策略</label>
+            <select id="strategySelect"></select>
+        </div>
+
+        <div class="form-group">
+            <textarea id="notes" rows="2" placeholder="備註心得..."></textarea>
+        </div>
+
+        <div class="row">
+            <button class="btn btn-secondary col" onclick="closeTradeModal()">取消</button>
+            <button class="btn btn-primary col" onclick="addTrade()">儲存</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="closePosModal" onclick="if(event.target === this) closeClosePosModal()">
+    <div class="modal-content">
+        <h3 class="section-title">💰 結算平倉</h3>
+        <p id="closePosInfo" style="color:var(--text-sub); margin-bottom:20px;"></p>
+        <input type="hidden" id="closeTradeId">
+        
+        <div class="form-group">
+            <label>出場時間</label>
+            <input type="datetime-local" id="finalExitTime">
+        </div>
+        <div class="form-group">
+            <label>出場價格</label>
+            <input type="number" id="finalExitPrice" step="any" placeholder="請輸入賣出價格">
+        </div>
+        <div class="form-group">
+            <label>最終心得補充</label>
+            <textarea id="finalNotes" rows="2" placeholder="這次操作的結果如何？"></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="confirmClosePosition()">確認平倉</button>
+    </div>
+</div>
+
+<div class="modal" id="analysisModal" onclick="if(event.target === this) document.getElementById('analysisModal').classList.remove('active')">
+    <div class="modal-content">
+        <h3 class="section-title">📊 策略戰情室</h3>
+        <table class="analysis-table"><thead><tr><th>策略</th><th>勝率</th><th>盈虧</th></tr></thead><tbody id="analysisBody"></tbody></table>
+        <button class="btn btn-secondary" onclick="document.getElementById('analysisModal').classList.remove('active')">關閉</button>
+    </div>
+</div>
+
+<div class="modal" id="settingsModal" onclick="if(event.target === this) document.getElementById('settingsModal').classList.remove('active')">
+    <div class="modal-content">
+        <h3 class="section-title">⚙️ 設定</h3>
+        
+        <h4 style="margin:0 0 10px 0;">📦 資料備份</h4>
+        <div class="row" style="margin-bottom: 20px;">
+            <button class="btn btn-success col" onclick="exportData()">⬇️ 匯出備份</button>
+            <button class="btn btn-primary col" onclick="document.getElementById('importFile').click()">⬆️ 匯入還原</button>
+            <input type="file" id="importFile" style="display:none" onchange="importData(this)" accept=".json">
+        </div>
+
+        <h4 style="margin:0 0 10px 0; border-top: 1px solid var(--border); padding-top: 15px;">🛠 策略管理</h4>
+        <div id="strategyList" style="margin-bottom: 20px;"></div>
+        <div class="form-group">
+            <input type="text" id="newStratName" placeholder="策略名稱" style="margin-bottom: 8px;">
+            <textarea id="newStratDesc" rows="2" placeholder="策略做法"></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="addNewStrategy()">新增策略</button>
+        
+        <button class="btn btn-secondary" onclick="document.getElementById('settingsModal').classList.remove('active')" style="margin-top: 20px;">關閉</button>
+    </div>
+</div>
+
+<button class="fab" onclick="openTradeModal()">+</button>
+
+<script>
+    // --- Data & Init ---
+    const defaultStrategies = [
+        { id: '1', name: '均線回調', desc: '回測20/60MA' }, { id: '2', name: '突破策略', desc: '過高追價' },
+        { id: '3', name: '抄底反轉', desc: '乖離過大' }, { id: '4', name: '憑感覺', desc: '情緒交易' }
+    ];
+    let trades = JSON.parse(localStorage.getItem('trading_journal')) || [];
+    let strategies = JSON.parse(localStorage.getItem('trading_strategies')) || defaultStrategies;
+    let userAssetMap = JSON.parse(localStorage.getItem('user_asset_map')) || { 'TW':{}, 'US':{}, 'CRYPTO':{} };
+    let currentDirection = 'Long';
+    let currentTab = 'HOLDING';
+    let pnlChartInstance = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        trades = trades.map(t => { if(!t.status) t.status = 'CLOSED'; return t; }); // Migration
+        
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        document.getElementById('entryTime').value = now.toISOString().slice(0, 16);
+        document.getElementById('exitTime').value = now.toISOString().slice(0, 16);
+        document.getElementById('finalExitTime').value = now.toISOString().slice(0, 16);
+
+        switchTab('HOLDING');
+    });
+
+    // --- Tab Switching ---
+    function switchTab(tab) {
+        currentTab = tab;
+        document.getElementById('tabHolding').className = tab === 'HOLDING' ? 'tab active' : 'tab';
+        document.getElementById('tabHistory').className = tab === 'HISTORY' ? 'tab active' : 'tab';
+        document.getElementById('holdingList').style.display = tab === 'HOLDING' ? 'flex' : 'none';
+        document.getElementById('historyList').style.display = tab === 'HISTORY' ? 'flex' : 'none';
+        document.getElementById('chartSection').style.display = tab === 'HISTORY' ? 'block' : 'none';
+        renderTrades(); updateDashboard();
+        if(tab === 'HISTORY') renderChart();
+    }
+
+    // --- Trade Logic ---
+    function addTrade() {
+        const market = document.getElementById('market').value;
+        const symbol = document.getElementById('symbol').value.toUpperCase();
+        const assetName = document.getElementById('assetName').value;
+        const quantity = parseFloat(document.getElementById('quantity').value);
+        const unit = document.getElementById('unit').value;
+        const entryPrice = parseFloat(document.getElementById('entryPrice').value);
+        const entryTime = document.getElementById('entryTime').value;
+        const stratId = document.getElementById('strategySelect').value;
+        const notes = document.getElementById('notes').value;
+        const exitPriceVal = document.getElementById('exitPrice').value;
+        const exitTime = document.getElementById('exitTime').value;
+
+        if (!symbol || isNaN(entryPrice) || isNaN(quantity)) { alert('請填寫代碼、數量與進場價'); return; }
+        if (assetName) saveUserAsset(market, symbol, assetName);
+
+        let status = 'OPEN', exitPrice = null, pnl = 0, pnlPercent = 0;
+        if(exitPriceVal && !isNaN(parseFloat(exitPriceVal))) {
+            status = 'CLOSED'; exitPrice = parseFloat(exitPriceVal);
+            pnl = (currentDirection === 'Long') ? (exitPrice - entryPrice) * quantity : (entryPrice - exitPrice) * quantity;
+            pnlPercent = ((pnl / (entryPrice * quantity)) * 100).toFixed(2);
+        }
+
+        trades.unshift({ id: Date.now(), status, market, symbol, assetName, direction: currentDirection, quantity, unit, entryPrice, entryTime, exitPrice, exitTime, pnl, pnlPercent, stratId, notes });
+        saveData(); closeTradeModal();
+        if(status === 'OPEN') switchTab('HOLDING'); else switchTab('HISTORY');
+    }
+
+    function confirmClosePosition() {
+        const id = parseInt(document.getElementById('closeTradeId').value);
+        const exitPrice = parseFloat(document.getElementById('finalExitPrice').value);
+        const exitTime = document.getElementById('finalExitTime').value;
+        const moreNotes = document.getElementById('finalNotes').value;
+
+        if(isNaN(exitPrice)) { alert('請輸入出場價格'); return; }
+        const index = trades.findIndex(t => t.id === id);
+        if(index === -1) return;
+
+        let t = trades[index];
+        t.status = 'CLOSED'; t.exitPrice = exitPrice; t.exitTime = exitTime;
+        t.pnl = (t.direction === 'Long') ? (exitPrice - t.entryPrice) * t.quantity : (t.entryPrice - exitPrice) * t.quantity;
+        t.pnlPercent = ((t.pnl / (t.entryPrice * t.quantity)) * 100).toFixed(2);
+        if(moreNotes) t.notes += ` | 平倉心得: ${moreNotes}`;
+
+        trades[index] = t;
+        saveData(); closeClosePosModal(); switchTab('HISTORY');
+    }
+
+    // --- Core Functions ---
+    function renderTrades() {
+        const list = document.getElementById(currentTab === 'HOLDING' ? 'holdingList' : 'historyList');
+        list.innerHTML = '';
+        const displayTrades = trades.filter(t => t.status === (currentTab === 'HOLDING' ? 'OPEN' : 'CLOSED'));
+        if (displayTrades.length === 0) return list.innerHTML = '<div class="empty-state">尚無資料</div>';
+
+        displayTrades.forEach(trade => {
+            const strategy = strategies.find(s => s.id === trade.stratId) || { name: '未知' };
+            const unitDisplay = trade.unit || '股';
+            const displayName = trade.assetName ? `<span class="name-sub">(${trade.assetName})</span>` : '';
+            
+            let pnlHtml = '', actionHtml = '', classTag = '';
+            if(currentTab === 'HOLDING') {
+                classTag = 'holding';
+                const cost = Math.round(trade.entryPrice * trade.quantity).toLocaleString();
+                pnlHtml = `<div class="pnl holding">成本: $${cost}</div>`;
+                actionHtml = `<div class="card-actions"><button class="action-btn close-pos-btn" onclick="openClosePosModal(${trade.id})">💰 平倉結算</button></div>`;
+            } else {
+                classTag = trade.pnl > 0 ? 'win' : 'loss';
+                const sign = trade.pnl > 0 ? '+' : '';
+                pnlHtml = `<div class="pnl ${classTag}">${sign}${Math.round(trade.pnl).toLocaleString()} <small>(${trade.pnlPercent}%)</small></div>`;
+            }
+
+            list.innerHTML += `<div class="trade-card ${classTag}"><div class="card-header"><div><span class="symbol">${trade.symbol}</span> ${displayName}<span class="market-tag">${trade.market}</span><span class="market-tag">${trade.direction === 'Long' ? '做多' : '做空'}</span></div>${pnlHtml}</div><div class="card-time"><span>數量: ${trade.quantity} ${unitDisplay} @ ${trade.entryPrice}</span><span>時間: ${formatDate(trade.entryTime)} ${currentTab==='HISTORY' ? '➔ '+formatDate(trade.exitTime) : ''}</span></div><div class="card-reason"><div class="card-strategy-tag">${strategy.name}</div>${trade.notes}</div>${actionHtml}<button class="delete-btn" onclick="deleteTrade(${trade.id})">×</button></div>`;
+        });
+    }
+
+    function updateDashboard() {
+        if(currentTab === 'HOLDING') {
+            document.getElementById('stat1Label').innerText = '持倉總成本 (Cost)';
+            document.getElementById('stat2Label').innerText = '持倉單數';
+            const holdingTrades = trades.filter(t => t.status === 'OPEN');
+            const totalCost = holdingTrades.reduce((acc, t) => acc + (t.entryPrice * t.quantity), 0);
+            document.getElementById('stat1Value').innerText = '$' + Math.round(totalCost).toLocaleString();
+            document.getElementById('stat1Value').className = 'stat-value';
+            document.getElementById('stat2Value').innerText = holdingTrades.length;
+        } else {
+            document.getElementById('stat1Label').innerText = '累積已實現損益 (PnL)';
+            document.getElementById('stat2Label').innerText = '勝率 (Win Rate)';
+            const closedTrades = trades.filter(t => t.status === 'CLOSED');
+            const totalPnl = closedTrades.reduce((acc, t) => acc + t.pnl, 0);
+            const winCount = closedTrades.filter(t => t.pnl > 0).length;
+            const winRate = closedTrades.length > 0 ? ((winCount / closedTrades.length) * 100).toFixed(0) : 0;
+            const pnlEl = document.getElementById('stat1Value');
+            pnlEl.innerText = (totalPnl > 0 ? '+' : '') + Math.round(totalPnl).toLocaleString();
+            pnlEl.className = `stat-value ${totalPnl >= 0 ? 'green' : 'red'}`;
+            const winEl = document.getElementById('stat2Value');
+            winEl.innerText = winRate + '%';
+            winEl.className = `stat-value ${winRate >= 50 ? 'green' : 'red'}`;
+        }
+    }
+
+    function renderChart() {
+        const ctx = document.getElementById('pnlChart').getContext('2d');
+        const closedTrades = trades.filter(t => t.status === 'CLOSED').sort((a, b) => new Date(a.exitTime) - new Date(b.exitTime));
+        let labels = ['Start'], dataPoints = [0], running = 0;
+        closedTrades.forEach(t => { running += t.pnl; labels.push(new Date(t.exitTime).toLocaleDateString()); dataPoints.push(running); });
+        if (pnlChartInstance) pnlChartInstance.destroy();
+        pnlChartInstance = new Chart(ctx, { type: 'line', data: { labels, datasets: [{ label: '權益曲線', data: dataPoints, borderColor: '#3b82f6', tension: 0.3, fill:true, backgroundColor: 'rgba(59,130,246,0.1)' }] }, options: { responsive: true, maintainAspectRatio: false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{grid:{color:'#334155'}}} } });
+    }
+
+    // --- Settings & Strategy Functions (FIXED) ---
+    function openSettings() { renderStrategyList(); document.getElementById('settingsModal').classList.add('active'); }
+    function renderStrategyList() {
+        const l=document.getElementById('strategyList'); l.innerHTML='';
+        strategies.forEach(st=>{ l.innerHTML+=`<div class="strategy-item"><div class="strategy-info"><h4>${st.name}</h4><p>${st.desc}</p></div><button class="btn btn-danger" onclick="deleteStrategy('${st.id}')">刪除</button></div>`; });
+    }
+    function addNewStrategy() {
+        const n=document.getElementById('newStratName').value.trim();
+        if(!n) return alert('請輸入策略名稱');
+        strategies.push({id:Date.now().toString(), name:n, desc:document.getElementById('newStratDesc').value.trim()||'無描述'});
+        localStorage.setItem('trading_strategies',JSON.stringify(strategies));
+        document.getElementById('newStratName').value=''; document.getElementById('newStratDesc').value='';
+        renderStrategyList();
+    }
+    function deleteStrategy(id) {
+        if(confirm('確定刪除？')) { strategies=strategies.filter(s=>s.id!==id); localStorage.setItem('trading_strategies',JSON.stringify(strategies)); renderStrategyList(); }
+    }
+
+    // --- Utils ---
+    function openTradeModal() { renderStrategyOptions(); document.getElementById('tradeModal').classList.add('active'); document.getElementById('exitFields').style.display='none'; }
+    function closeTradeModal() { document.getElementById('tradeModal').classList.remove('active'); resetForm(); }
+    function openClosePosModal(id) {
+        const t = trades.find(t => t.id === id); if(!t) return;
+        document.getElementById('closeTradeId').value = id;
+        document.getElementById('closePosInfo').innerText = `平倉: ${t.symbol} (${t.quantity} ${t.unit}) - 進場: ${t.entryPrice}`;
+        document.getElementById('closePosModal').classList.add('active');
+    }
+    function closeClosePosModal() { document.getElementById('closePosModal').classList.remove('active'); }
+    function toggleExitFields() { const el = document.getElementById('exitFields'); el.style.display = el.style.display === 'none' ? 'block' : 'none'; }
+    function renderStrategyOptions() { const s = document.getElementById('strategySelect'); s.innerHTML=''; strategies.forEach(st=>{ let o=document.createElement('option'); o.value=st.id; o.text=st.name; s.appendChild(o); }); }
+    function saveData() { localStorage.setItem('trading_journal', JSON.stringify(trades)); renderTrades(); updateDashboard(); }
+    function deleteTrade(id) { if(confirm('確定刪除？')) { trades = trades.filter(t=>t.id!==id); saveData(); } }
+    function resetForm() { document.getElementById('symbol').value=''; document.getElementById('entryPrice').value=''; document.getElementById('exitPrice').value=''; document.getElementById('notes').value=''; }
+    function formatDate(iso) { const d=new Date(iso); return `${d.getMonth()+1}/${d.getDate()}`; }
+    function detectSymbolName() { const m = document.getElementById('market').value; const s = document.getElementById('symbol').value.toUpperCase(); const map = userAssetMap[m] || {}; if(map[s]) document.getElementById('assetName').value = map[s]; }
+    function saveUserAsset(m, s, n) { if(!userAssetMap[m]) userAssetMap[m]={}; userAssetMap[m][s]=n; localStorage.setItem('user_asset_map', JSON.stringify(userAssetMap)); }
+    function setDirection(d) { currentDirection = d; document.getElementById('btnLong').className = `radio-option ${d==='Long'?'selected':''}`; document.getElementById('btnShort').className = `radio-option short ${d==='Short'?'selected':''}`; }
+    
+    function exportData() { const b=new Blob([JSON.stringify({journal:trades, strategies},null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='backup.json'; a.click(); }
+    function importData(input) {
+        const file = input.files[0]; if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try { const data = JSON.parse(e.target.result); if(data.journal){ if(confirm('確定還原？')){ localStorage.setItem('trading_journal', JSON.stringify(data.journal)); if(data.strategies) localStorage.setItem('trading_strategies', JSON.stringify(data.strategies)); location.reload(); } } } catch(err){ alert('錯誤'); }
+        }; reader.readAsText(file);
+    }
+    function openAnalysis() { 
+        const tb = document.getElementById('analysisBody'); tb.innerHTML='';
+        const stats = {}; strategies.forEach(s=>stats[s.id]={name:s.name,win:0,total:0,pnl:0});
+        trades.filter(t=>t.status==='CLOSED').forEach(t=>{ const s=stats[t.stratId]||{name:'?',win:0,total:0,pnl:0}; s.total++; s.pnl+=t.pnl; if(t.pnl>0)s.win++; stats[t.stratId]=s; });
+        Object.values(stats).forEach(s=>{ if(s.total>0) tb.innerHTML+=`<tr><td>${s.name}</td><td>${Math.round(s.win/s.total*100)}%</td><td>${Math.round(s.pnl)}</td></tr>`; });
+        document.getElementById('analysisModal').classList.add('active'); 
+    }
+</script>
+</body>
+</html>
